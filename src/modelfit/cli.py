@@ -4,7 +4,6 @@ import argparse
 import json
 import sys
 import urllib.request
-import urllib.parse
 from modelfit.hardware import detect_system_specs
 from modelfit.hf_client import HFHardwareClient
 from modelfit.local_api import run_api_server

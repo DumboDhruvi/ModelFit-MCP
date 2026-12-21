@@ -1,5 +1,7 @@
 """ModelFit-MCP: Hardware-Aware Hugging Face Model Gateway for AI Agents."""
 
+__version__ = "0.2.0"
+
 from modelfit.hardware import SystemSpecs, detect_system_specs, estimate_required_memory_gb, can_model_run
 from modelfit.hf_client import HFHardwareClient
 from modelfit.adapter import ModelGateway, Prediction, gateway
@@ -8,6 +10,7 @@ from modelfit.evaluator import ModelEvaluator, BenchmarkResult
 from modelfit.ensemble import EnsembleGateway, EnsemblePrediction
 
 __all__ = [
+    "__version__",
     "SystemSpecs",
     "detect_system_specs",
     "estimate_required_memory_gb",

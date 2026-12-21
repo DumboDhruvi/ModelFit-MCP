@@ -1,11 +1,13 @@
 """ModelFit MCP Server."""
 
-import sys
+import contextlib
 import json
+import sys
 from typing import Dict, Any
+from modelfit import __version__
 from modelfit.hardware import detect_system_specs, can_model_run
 from modelfit.hf_client import HFHardwareClient
-from modelfit.code_gen import generate_transformers_snippet, generate_ensemble_snippet
+from modelfit.code_gen import generate_transformers_snippet
 from modelfit.adapter import gateway
 from modelfit.evaluator import ModelEvaluator
 from modelfit.ensemble import EnsembleGateway
@@ -25,6 +27,7 @@ def handle_tool_call(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         query = args.get("query", "")
         pipeline_tag = args.get("pipeline_tag")
         precision = args.get("precision", "fp16")
+        limit = int(args.get("limit", 5))
 
         specs = detect_system_specs()
         raw_models = hf_client.search_models(query=query, pipeline_tag=pipeline_tag)
@@ -34,7 +37,7 @@ def handle_tool_call(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             "status": "success",
             "detected_hardware": specs.to_dict(),
             "count": len(compatible),
-            "models": compatible[:5]
+            "models": compatible[:limit]
         }
 
     elif name == "swap_active_model":
@@ -158,8 +161,6 @@ def handle_tool_call(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         return {"status": "error", "message": f"Unknown tool '{name}'"}
 
 
-import contextlib
-
 TOOLS = [
     {
         "name": "get_hardware_specs",
@@ -178,6 +179,7 @@ TOOLS = [
                 "query": {"type": "string", "description": "Search keyword e.g. plant disease"},
                 "pipeline_tag": {"type": "string", "description": "Hugging Face pipeline task tag (e.g. image-classification, text-generation)"},
                 "precision": {"type": "string", "description": "Target precision (fp32, fp16, int8, int4)", "default": "fp16"},
+                "limit": {"type": "integer", "description": "Maximum number of models to return", "default": 5},
             },
         },
     },
@@ -291,11 +293,11 @@ def run_stdio_server():
                         },
                         "serverInfo": {
                             "name": "modelfit-mcp",
-                            "version": "0.1.1",
+                            "version": __version__,
                         },
                     },
                 }
-            elif method == "notifications/initialized":
+            elif method and method.startswith("notifications/"):
                 continue
             elif method == "tools/list":
                 response = {
@@ -327,7 +329,14 @@ def run_stdio_server():
             elif method == "ping":
                 response = {"jsonrpc": "2.0", "id": req_id, "result": {}}
             else:
-                response = {"jsonrpc": "2.0", "id": req_id, "result": {"status": "ok"}}
+                response = {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {
+                        "code": -32601,
+                        "message": f"Method not found: {method}",
+                    },
+                }
 
             sys.stdout.write(json.dumps(response) + "\n")
             sys.stdout.flush()

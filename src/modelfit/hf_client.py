@@ -1,17 +1,20 @@
 """Hugging Face Hub querying and hardware-aware filtering."""
 
 import json
+import os
 import urllib.parse
 import urllib.request
 from typing import List, Dict, Any, Optional
 from modelfit.hardware import SystemSpecs, can_model_run
+
+_VERSION = "0.2.0"
 
 
 class HFHardwareClient:
     BASE_URL = "https://huggingface.co/api/models"
 
     def __init__(self, token: Optional[str] = None):
-        self.token = token
+        self.token = token if token is not None else os.environ.get("HF_TOKEN")
 
     def search_models(
         self,
@@ -30,7 +33,7 @@ class HFHardwareClient:
             params["pipeline_tag"] = pipeline_tag
 
         url = f"{self.BASE_URL}?{urllib.parse.urlencode(params)}"
-        req = urllib.request.Request(url, headers={"User-Agent": "ModelFit-MCP/0.1.1"})
+        req = urllib.request.Request(url, headers={"User-Agent": f"ModelFit-MCP/{_VERSION}"})
         if self.token:
             req.add_header("Authorization", f"Bearer {self.token}")
 

@@ -2,7 +2,7 @@
 
 import gc
 from typing import Any, Dict, List, Optional
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass
 
 try:
     from transformers import pipeline
