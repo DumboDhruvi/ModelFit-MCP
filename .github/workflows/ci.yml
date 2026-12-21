@@ -26,6 +26,10 @@ jobs:
         python -m pip install --upgrade pip
         pip install -e ".[ml,dev]"
 
+    - name: Syntax check
+      run: |
+        python -m py_compile src/modelfit/*.py tests/*.py examples/*.py
+
     - name: Run unit and integration tests with pytest
       run: |
         PYTHONPATH=src python -m pytest tests -v --tb=short > pytest.log 2>&1 || {
