@@ -1,8 +1,10 @@
 # ModelFit-MCP
 
 [![CI](https://github.com/DumboDhruvi/ModelFit-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/DumboDhruvi/ModelFit-MCP/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/DumboDhruvi/ModelFit-MCP)](https://github.com/DumboDhruvi/ModelFit-MCP/releases)
+[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-blue)](https://dumbodhruvi.github.io/ModelFit-MCP)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![MCP Compliant](https://img.shields.io/badge/MCP-Compliant-green.svg)](https://modelcontextprotocol.io/)
 
 > **Hardware-Aware Hugging Face Discovery, Memory Fitting, Empirical Benchmarking & Swappable Local Model Gateway for AI Agents.**
@@ -174,13 +176,51 @@ curl -X POST http://127.0.0.1:7860/swap \
 
 ## Testing
 
-Run the full test suite:
+Run the full offline test suite (all external APIs and model downloads are mocked):
 ```bash
-python3 -m unittest discover tests -v
+PYTHONPATH=src python3 -m unittest discover tests -v
 ```
-*All tests complete in under 2 seconds.*
+*All 48 unit, MCP server, HTTP gateway, and E2E tests complete in under 1 second.*
 
 ---
 
-## License
-MIT License. See `LICENSE` for details.
+## Configuration
+
+ModelFit-MCP works out of the box with zero configuration. For higher Hugging Face Hub rate limits or gated models, copy `.env.example` to `.env` and set:
+
+| Variable | Required | Description |
+| :--- | :--- | :--- |
+| `HF_TOKEN` | No | Hugging Face Hub API token passed as Bearer auth by `HFHardwareClient`. |
+
+---
+
+## Project Structure
+
+```text
+ModelFit-MCP/
+├── src/modelfit/
+│   ├── __init__.py      # Package exports & __version__
+│   ├── hardware.py      # CPU, RAM, GPU/VRAM profiler & memory estimator
+│   ├── hf_client.py     # Hugging Face Hub REST discovery & ranking
+│   ├── adapter.py       # Swappable in-process ModelGateway (multi-modal)
+│   ├── evaluator.py     # Empirical accuracy & latency benchmarking
+│   ├── ensemble.py      # Weighted avg, majority vote & top-confidence ensembles
+│   ├── code_gen.py      # Python, Flutter/Dart & Node.js snippet generators
+│   ├── local_api.py     # Lightweight HTTP gateway (/status, /predict, /swap)
+│   ├── server.py        # STDIO JSON-RPC 2.0 MCP server (9 tools)
+│   └── cli.py           # `modelfit` CLI entrypoint
+├── tests/               # Offline unittest/pytest suite (48 tests)
+├── examples/            # Plant, food & Flutter integration examples
+├── docs/index.html      # GitHub Pages documentation site
+├── .github/workflows/   # CI, GitHub Pages, PyPI publish & E2E verification
+├── .env.example         # Optional environment variable template
+├── CHANGELOG.md         # Release history
+└── LICENSE              # MIT License
+```
+
+---
+
+## Changelog & License
+
+- See [CHANGELOG.md](CHANGELOG.md) for release notes.
+- MIT License — see [LICENSE](LICENSE) for details.
