@@ -68,6 +68,49 @@ class TestLocalAPI(unittest.TestCase):
         self.assertIn("predictions", output)
         self.assertEqual(output["predictions"][0]["label"], "healthy")
 
+    def test_post_invalid_json_returns_400(self):
+        handler = self._create_handler("POST", "/predict")
+        raw = b"{not-valid-json"
+        handler.rfile = io.BytesIO(raw)
+        handler.headers["Content-Length"] = str(len(raw))
+        handler.do_POST()
+
+        handler.send_response.assert_called_with(400)
+        output = json.loads(handler.wfile.getvalue().decode("utf-8"))
+        self.assertIn("error", output)
+
+    def test_post_missing_input_returns_400(self):
+        handler = self._create_handler("POST", "/predict", {})
+        handler.do_POST()
+        handler.send_response.assert_called_with(400)
+
+    @patch.object(local_api.gateway, "load_model")
+    def test_post_swap_and_missing_model_id(self, mock_load):
+        handler_err = self._create_handler("POST", "/swap", {})
+        handler_err.do_POST()
+        handler_err.send_response.assert_called_with(400)
+
+        mock_load.return_value = {"status": "loaded", "model_id": "org/new", "device": "cpu", "task": "image-classification"}
+        handler_ok = self._create_handler("POST", "/swap", {"model_id": "org/new", "task": "image-classification"})
+        handler_ok.do_POST()
+        handler_ok.send_response.assert_called_with(200)
+        output = json.loads(handler_ok.wfile.getvalue().decode("utf-8"))
+        self.assertEqual(output["model_id"], "org/new")
+
+    def test_options_cors_preflight(self):
+        handler = self._create_handler("OPTIONS", "/predict")
+        handler.do_OPTIONS()
+        handler.send_response.assert_called_with(204)
+
+    def test_not_found_routes(self):
+        get_handler = self._create_handler("GET", "/unknown")
+        get_handler.do_GET()
+        get_handler.send_response.assert_called_with(404)
+
+        post_handler = self._create_handler("POST", "/unknown", {})
+        post_handler.do_POST()
+        post_handler.send_response.assert_called_with(404)
+
 
 if __name__ == "__main__":
     unittest.main()
