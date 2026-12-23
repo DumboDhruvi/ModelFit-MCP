@@ -179,6 +179,65 @@ class TestMCPServer(unittest.TestCase):
             client = server.HFHardwareClient()
             self.assertEqual(client.token, "test_env_token")
 
+    def test_search_compatible_models_schema_has_limit(self):
+        search_tool = next(t for t in server.TOOLS if t["name"] == "search_compatible_models")
+        self.assertIn("limit", search_tool["inputSchema"]["properties"])
+
+    def test_search_compatible_models_invalid_limit(self):
+        res = server.handle_tool_call("search_compatible_models", {"query": "plant", "limit": "abc"})
+        self.assertEqual(res["status"], "error")
+
+    @patch.object(server, "detect_system_specs")
+    def test_tool_exception_returns_structured_error(self, mock_detect):
+        mock_detect.side_effect = RuntimeError("boom")
+        res = server.handle_tool_call("get_hardware_specs", None)
+        self.assertEqual(res["status"], "error")
+        self.assertIn("boom", res["message"])
+
+    @patch.object(server, "detect_system_specs")
+    def test_stdio_edge_cases(self, mock_detect):
+        mock_detect.return_value = self.mock_specs
+        lines = [
+            "{not valid json",
+            json.dumps([1, 2, 3]),
+            json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 9}}),
+            json.dumps({"jsonrpc": "2.0", "method": "custom/notify"}),
+            json.dumps({"jsonrpc": "2.0", "id": 10, "method": "initialize", "params": None}),
+            json.dumps({"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "get_hardware_specs", "arguments": None}}),
+        ]
+        stdin_data = "\n".join(lines) + "\n"
+        stdout_buf = io.StringIO()
+
+        with patch("sys.stdin", io.StringIO(stdin_data)), patch("sys.stdout", stdout_buf):
+            server.run_stdio_server()
+
+        responses = [json.loads(line) for line in stdout_buf.getvalue().splitlines() if line.strip()]
+        self.assertEqual(len(responses), 4)
+        self.assertEqual(responses[0]["error"]["code"], -32700)
+        self.assertEqual(responses[1]["error"]["code"], -32600)
+        self.assertEqual(responses[2]["id"], 10)
+        self.assertEqual(responses[3]["id"], 11)
+        self.assertFalse(responses[3]["result"]["isError"])
+
+    def test_stdio_internal_error_preserves_id(self):
+        requests = [
+            {"jsonrpc": "2.0", "id": 42, "method": "tools/call", "params": {"name": "get_hardware_specs"}},
+        ]
+        stdin_data = "\n".join(json.dumps(r) for r in requests) + "\n"
+        stdout_buf = io.StringIO()
+
+        with (
+            patch("sys.stdin", io.StringIO(stdin_data)),
+            patch("sys.stdout", stdout_buf),
+            patch.object(server, "handle_tool_call", side_effect=RuntimeError("handler crash")),
+        ):
+            server.run_stdio_server()
+
+        responses = [json.loads(line) for line in stdout_buf.getvalue().splitlines() if line.strip()]
+        self.assertEqual(len(responses), 1)
+        self.assertEqual(responses[0]["id"], 42)
+        self.assertEqual(responses[0]["error"]["code"], -32603)
+
 
 if __name__ == "__main__":
     unittest.main()

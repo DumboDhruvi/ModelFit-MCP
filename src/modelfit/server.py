@@ -19,6 +19,14 @@ ensemble_gateway = EnsembleGateway()
 
 def handle_tool_call(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     """Dispatches MCP tool calls with robust error handling."""
+    args = args if isinstance(args, dict) else {}
+    try:
+        return _dispatch_tool_call(name, args)
+    except Exception as e:
+        return {"status": "error", "message": f"Tool '{name}' failed: {e}"}
+
+
+def _dispatch_tool_call(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     if name == "get_hardware_specs":
         specs = detect_system_specs()
         return {"status": "success", "specs": specs.to_dict()}
@@ -27,7 +35,10 @@ def handle_tool_call(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         query = args.get("query", "")
         pipeline_tag = args.get("pipeline_tag")
         precision = args.get("precision", "fp16")
-        limit = int(args.get("limit", 5))
+        try:
+            limit = max(1, int(args.get("limit", 5)))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "Invalid 'limit' argument: expected integer"}
 
         specs = detect_system_specs()
         raw_models = hf_client.search_models(query=query, pipeline_tag=pipeline_tag)
@@ -275,11 +286,31 @@ def run_stdio_server():
     for line in sys.stdin:
         if not line.strip():
             continue
+        req_id = None
+        is_notification = False
         try:
-            req = json.loads(line)
+            try:
+                req = json.loads(line)
+            except json.JSONDecodeError as e:
+                err_resp = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {e}"}}
+                sys.stdout.write(json.dumps(err_resp) + "\n")
+                sys.stdout.flush()
+                continue
+
+            if not isinstance(req, dict):
+                err_resp = {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
+                sys.stdout.write(json.dumps(err_resp) + "\n")
+                sys.stdout.flush()
+                continue
+
             req_id = req.get("id")
             method = req.get("method")
-            params = req.get("params", {})
+            is_notification = ("id" not in req) or (isinstance(method, str) and method.startswith("notifications/"))
+            raw_params = req.get("params")
+            params = raw_params if isinstance(raw_params, dict) else {}
+
+            if is_notification:
+                continue
 
             if method == "initialize":
                 protocol_version = params.get("protocolVersion", "2024-11-05")
@@ -297,8 +328,6 @@ def run_stdio_server():
                         },
                     },
                 }
-            elif method and method.startswith("notifications/"):
-                continue
             elif method == "tools/list":
                 response = {
                     "jsonrpc": "2.0",
@@ -309,7 +338,8 @@ def run_stdio_server():
                 }
             elif method == "tools/call":
                 tool_name = params.get("name")
-                tool_args = params.get("arguments", {})
+                raw_args = params.get("arguments")
+                tool_args = raw_args if isinstance(raw_args, dict) else {}
                 with contextlib.redirect_stdout(sys.stderr):
                     result = handle_tool_call(tool_name, tool_args)
                 response = {
@@ -341,7 +371,11 @@ def run_stdio_server():
             sys.stdout.write(json.dumps(response) + "\n")
             sys.stdout.flush()
         except Exception as e:
-            err_resp = {"jsonrpc": "2.0", "id": None, "error": {"code": -32603, "message": str(e)}}
+            if is_notification:
+                sys.stderr.write(f"Notification error: {e}\n")
+                sys.stderr.flush()
+                continue
+            err_resp = {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32603, "message": str(e)}}
             sys.stdout.write(json.dumps(err_resp) + "\n")
             sys.stdout.flush()
 
